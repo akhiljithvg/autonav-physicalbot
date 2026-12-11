@@ -1,124 +1,201 @@
 # 🤖 Autonomous Mobile Robot (ROS 2 Jazzy)
 
-A complete autonomous differential drive robot built with **ROS 2 Jazzy**. This project demonstrates Simulation, Simultaneous Localization and Mapping (SLAM), and Autonomous Navigation using the Nav2 stack.
+A complete autonomous differential-drive robot built with **ROS 2 Jazzy Jalisco** on **Ubuntu 24.04**. Supports both a **physical robot** (Raspberry Pi 4B + Slamtec RPLidar A1 + Arduino `ros_arduino_bridge` + MDD10A + wheel encoders) and **Gazebo Harmony simulation**, with full **SLAM (`slam_toolbox`)** and **Autonomous Navigation (`Nav2`)**.
 
 ---
 
 ## 📸 Screenshots
-![Gazebo ](./images/gazebo.png)
-![Navigation ](./images/simulation_screenshot.png)
+![Gazebo](./images/gazebo.png)
+![Navigation](./images/simulation_screenshot.png)
 
 ---
 
 ## ✨ Features
 
-* **🕹️ Teleoperation:** Manual control using keyboard teleop.
-* **🗺️ SLAM (Simultaneous Localization & Mapping):** Generates 2D occupancy grid maps using `slam_toolbox`.
-* **🧠 Autonomous Navigation:** Fully integrated with the **Nav2** stack for path planning and obstacle avoidance.
-* **👁️ Perception:** Equipped with Lidar and Camera sensors (simulated in Gazebo).
+* **🤖 Physical Robot Bringup:** Distributed ROS 2 architecture (hardware drivers + EKF on Raspberry Pi 4B; SLAM, Nav2, and RViz2 on remote PC).
+* **🕹️ Teleoperation:** Manual control using `teleop_twist_keyboard`.
+* **🗺️ SLAM (Simultaneous Localization & Mapping):** 2D occupancy grid mapping using `slam_toolbox`.
+* **🧠 Autonomous Navigation:** Full **Nav2** stack (AMCL localization, Navfn global planner, DWB local controller, velocity smoother, collision monitor).
+* **🧪 Simulation Support:** Gazebo Harmony world, URDF/Xacro model, and `ros_gz_bridge`.
 
 ---
 
-## 🛠️ Prerequisites
+## 🔌 Physical Hardware Setup
 
-* **OS:** Ubuntu 24.04 (Noble Numbat)
-* **ROS 2 Distro:** Jazzy Jalisco
-* **Simulator:** Gazebo Harmony
+### Bill of Materials
+| Component | Model / Spec | Connection |
+| :--- | :--- | :--- |
+| **Onboard Computer** | Raspberry Pi 4B (Ubuntu 24.04, ROS 2 Jazzy) | Wi-Fi / LAN (same network & `ROS_DOMAIN_ID` as PC) |
+| **2D LiDAR** | Slamtec RPLidar A1 | CP2102 USB-UART (`/dev/ttyUSB0`, `115200` baud) |
+| **Motor Controller MCU** | Arduino (running `ros_arduino_bridge`) | FT232R USB-UART (`/dev/ttyUSB1`, `57600` baud) |
+| **Motor Driver** | Cytron MDD10A (`MDD10A_MOTOR_DRIVER`) | Wired to Arduino digital/PWM pins |
+| **Drive Motors** | 2x DC Geared Motors with Quadrature Encoders | Wired to MDD10A & Arduino interrupt/PCINT pins |
 
-### Dependencies
-Install the required ROS 2 packages:
+### Arduino Wiring (`ros_arduino_bridge`)
+
+#### Motor Driver (`MDD10A_MOTOR_DRIVER`)
+| Motor | Signal | Arduino Pin |
+| :--- | :--- | :--- |
+| **Left Motor (M1)** | `M1_PWM` | Pin `10` (PWM) |
+| **Left Motor (M1)** | `M1_DIR` | Pin `6` |
+| **Right Motor (M2)** | `M2_PWM` | Pin `9` (PWM) |
+| **Right Motor (M2)** | `M2_DIR` | Pin `5` |
+
+#### Wheel Encoders (`ARDUINO_ENC_COUNTER`)
+| Encoder | Channel | Arduino Pin | Port |
+| :--- | :--- | :--- | :--- |
+| **Left Encoder** | `LEFT_ENC_PIN_A` | Pin `2` | `PD2` |
+| **Left Encoder** | `LEFT_ENC_PIN_B` | Pin `3` | `PD3` |
+| **Right Encoder** | `RIGHT_ENC_PIN_A` | Pin `A4` | `PC4` |
+| **Right Encoder** | `RIGHT_ENC_PIN_B` | Pin `A5` | `PC5` |
+
+> **Note:** An optional BNO055 I2C config is provided in `config/bno055.yaml`, while the default `launch/real_robot.launch.py` and `config/ekf.yaml` fuse wheel encoder odometry directly without an IMU.
+
+---
+
+## 🛠️ Software Setup
+
+### 1. Raspberry Pi 4B Setup (Robot)
+
+1. **Install ROS 2 Jazzy dependencies & build tools:**
+   ```bash
+   sudo apt update && sudo apt install -y \
+     build-essential python3-serial \
+     ros-jazzy-rplidar-ros \
+     ros-jazzy-robot-localization \
+     ros-jazzy-robot-state-publisher \
+     ros-jazzy-joint-state-publisher \
+     ros-jazzy-xacro
+   ```
+2. **Ensure serial port permissions (`dialout` group):**
+   ```bash
+   sudo usermod -aG dialout $USER
+   # Log out and back in if you were just added to dialout
+   ```
+3. **Clone and build the workspace:**
+   ```bash
+   mkdir -p ~/ak_ws/src
+   cd ~/ak_ws/src
+   git clone https://github.com/akhiljithvg/autonav-physicalbot.git
+   cd ~/ak_ws
+   source /opt/ros/jazzy/setup.bash
+   colcon build --packages-select diff_drive_robot
+   source install/setup.bash
+   ```
+
+### 2. Remote PC Setup (SLAM, Nav2, RViz2)
+
+1. **Install ROS 2 Jazzy navigation & simulation packages:**
+   ```bash
+   sudo apt update && sudo apt install -y \
+     ros-jazzy-navigation2 \
+     ros-jazzy-nav2-bringup \
+     ros-jazzy-slam-toolbox \
+     ros-jazzy-robot-localization \
+     ros-jazzy-teleop-twist-keyboard \
+     ros-jazzy-ros-gz
+   ```
+2. **Clone and build the workspace:**
+   ```bash
+   mkdir -p ~/ak_ws/src
+   cd ~/ak_ws/src
+   git clone https://github.com/akhiljithvg/autonav-physicalbot.git
+   cd ~/ak_ws
+   source /opt/ros/jazzy/setup.bash
+   colcon build --packages-select diff_drive_robot
+   source install/setup.bash
+   ```
+3. **Network & Clock Sync:**
+   * Ensure both the Pi and PC are on the same network and use the same `ROS_DOMAIN_ID` (default `0`).
+   * Keep the Pi and PC clocks synchronized (e.g., via NTP/`chrony`) to prevent TF extrapolation or `Message Filter dropping message` warnings.
+
+---
+
+## 🚗 Physical Robot Usage Guide
+
+### Step 1: Start Robot Hardware (on Raspberry Pi)
 ```bash
-sudo apt install ros-jazzy-navigation2 ros-jazzy-nav2-bringup ros-jazzy-slam-toolbox ros-jazzy-ros-gz
+ssh pi@<PI_IP_ADDRESS>
+cd ~/ak_ws && source /opt/ros/jazzy/setup.bash && source install/setup.bash
+ros2 launch diff_drive_robot real_robot.launch.py
+```
+This launches:
+* `robot_state_publisher` (`use_sim_time:=false`)
+* `rplidar_composition` (`/dev/ttyUSB0`, `115200` baud, `scan_mode: Standard`, `frame_id: laser_frame`)
+* `serial_motor_bridge.py` (`/dev/ttyUSB1`, `57600` baud `ros_arduino_bridge` protocol: `m <l> <r>\r`, `e\r`, `r\r`)
+* `ekf_filter_node` (`robot_localization` publishing `odom -> base_link`)
+
+Optional launch arguments for `real_robot.launch.py`:
+```bash
+ros2 launch diff_drive_robot real_robot.launch.py \
+  lidar_port:=/dev/ttyUSB0 lidar_baudrate:=115200 \
+  motor_port:=/dev/ttyUSB1 motor_baudrate:=57600
 ```
 
 ---
 
-## 🚀 Installation
+### Step 2: Map the Environment (SLAM on PC)
+Keep `real_robot.launch.py` running on the Pi.
 
-1.  **Clone the repository:**
-    ```bash
-    mkdir -p ~/ros2_ws/src
-    cd ~/ros2_ws/src
-    git clone https://github.com/akhiljithvg/Autonomous-Navigation-Robot.git
-    ```
-
-2.  **Build the workspace:**
-    ```bash
-    cd ~/ros2_ws
-    colcon build --packages-select diff_drive_robot --symlink-install
-    source install/setup.bash
-    ```
+1. **Terminal 1 — Start `slam_toolbox` + RViz2:**
+   ```bash
+   source ~/ak_ws/install/setup.bash
+   ros2 launch diff_drive_robot mapping.launch.py use_sim_time:=false
+   ```
+2. **Terminal 2 — Drive the robot manually to scan the room:**
+   ```bash
+   ros2 run teleop_twist_keyboard teleop_twist_keyboard
+   ```
+3. **Terminal 3 — Save the map when finished:**
+   ```bash
+   ros2 run nav2_map_server map_saver_cli -f ~/ak_ws/src/autonav-physicalbot/maps/my_real_map
+   ```
+   This saves `my_real_map.pgm` and `my_real_map.yaml`.
+4. Press `Ctrl+C` in Terminal 1 (`mapping.launch.py`) and Terminal 2 (`teleop_twist_keyboard`).
 
 ---
 
-## 🏃 Usage Guide
-
-### 1. Launch Simulation
-
-set the Resource Path:
-
-```
-export GZ_SIM_RESOURCE_PATH=~/ros2_ws/src/Autonomous-Navigation-Robot/assets/gazebo_models:$GZ_SIM_RESOURCE_PATH
-```
-
-Start the robot in the Gazebo environment:
-```bash
-ros2 launch diff_drive_robot robot.launch.py use_sim_time:=true
-```
-
-### 2. Mapping Mode (SLAM)
-To create a new map of the environment:
-```bash
-ros2 launch diff_drive_robot mapping.launch.py use_sim_time:=true
-```
-
-* **Control:** Open a new terminal and run:
-    ```bash
-    ros2 run teleop_twist_keyboard teleop_twist_keyboard
-    ```
-* **Save Map:** When finished mapping, run:
-    ```bash
-    ros2 run nav2_map_server map_saver_cli -f ~/my_map
-    ```
-
-### 3. Autonomous Navigation
-
-To run the full system, you need 4 separate terminals open at the same time.
-
-### Terminal 1: Simulation (Gazebo)
+### Step 3: Autonomous Navigation (Nav2 on PC)
+Keep `real_robot.launch.py` running on the Pi.
 
 ```bash
-cd ~/ros2_ws
-export GZ_SIM_RESOURCE_PATH=~/ros2_ws/src/diff_drive_robot/assets/gazebo_models:$GZ_SIM_RESOURCE_PATH
-source install/setup.bash
-ros2 launch diff_drive_robot robot.launch.py use_sim_time:=true
-```
-### Terminal 2: The "Bridge" (Crucial Fix)
-This forces the missing link (base_footprint) to exist so Navigation doesn't crash. Keep this running!
-
-```
-ros2 run tf2_ros static_transform_publisher 0 0 0 0 0 0 base_link base_footprint --ros-args -p use_sim_time:=true
+source ~/ak_ws/install/setup.bash
+ros2 launch diff_drive_robot navigation.launch.py \
+  use_sim_time:=false \
+  map:=$HOME/ak_ws/src/autonav-physicalbot/maps/my_real_map.yaml
 ```
 
-### Terminal 3: Navigation Stack
-This runs the "brain" of the robot.
-```
-source ~/ros2_ws/install/setup.bash
-ros2 launch nav2_bringup bringup_launch.py map:=/home/akhiljith/ros2_ws/src/Autonomous-Navigation-Robot/maps/my_map.yaml use_sim_time:=true
-```
-(Note: Replace /home/akhiljith/my_map.yaml with the actual path to your map file).
+In **RViz2**:
+1. Click **2D Pose Estimate** in the top toolbar, then click-and-drag on the map to set the robot's current position and orientation.
+2. Click **Nav2 Goal** in the top toolbar, then click-and-drag on your target destination to start autonomous navigation.
 
-### Terminal 4: RViz (Visualization)
-This is your control screen.
-```
-ros2 run rviz2 rviz2 -d /opt/ros/jazzy/share/nav2_bringup/rviz/nav2_default_view.rviz --ros-args -p use_sim_time:=true
+---
 
-```
+## 🔧 Tuning & Troubleshooting
 
-#### How to Navigate:
-1.  Open **RViz**.
-2.  Click **"2D Pose Estimate"** and set the robot's current position on the map.
-3.  Click **"Nav2 Goal"** and click anywhere on the map to send the robot there!
+* **Robot dimensions / encoder calibration:** Adjust `wheel_separation`, `wheel_radius`, `ticks_per_rev`, and `pid_rate` in `scripts/serial_motor_bridge.py` to match your physical chassis and encoders.
+* **USB ports swapped:** Check `udevadm info -q property -n /dev/ttyUSB0 | grep ID_MODEL` (CP2102 is RPLidar; FT232R is Arduino) and pass `lidar_port:=... motor_port:=...` if needed.
+* **TF / `Message Filter dropping message`:** Caused by clock skew between the Pi and PC, or `/odom` not publishing. Sync system clocks on both machines.
+* **Nav2 Jazzy compatibility:** `config/nav2_params.yaml` is configured for ROS 2 Jazzy (`nav2_amcl::DifferentialMotionModel`, `collision_monitor` 2D polygon string format, default Jazzy `bt_navigator` plugins, and `bond_timeout: 0.0`).
+
+---
+
+## 🧪 Simulation Mode (Gazebo Harmony)
+
+1. **Launch Simulation:**
+   ```bash
+   export GZ_SIM_RESOURCE_PATH=~/ak_ws/src/autonav-physicalbot/assets/gazebo_models:$GZ_SIM_RESOURCE_PATH
+   source ~/ak_ws/install/setup.bash
+   ros2 launch diff_drive_robot robot.launch.py use_sim_time:=true
+   ```
+2. **Mapping (Simulation):**
+   ```bash
+   ros2 launch diff_drive_robot mapping.launch.py use_sim_time:=true
+   ```
+3. **Navigation (Simulation):**
+   ```bash
+   ros2 launch diff_drive_robot navigation.launch.py use_sim_time:=true map:=$HOME/ak_ws/src/autonav-physicalbot/maps/gazebo_map.yaml
+   ```
 
 ---
 
@@ -126,11 +203,14 @@ ros2 run rviz2 rviz2 -d /opt/ros/jazzy/share/nav2_bringup/rviz/nav2_default_view
 
 ```bash
 diff_drive_robot/
-├── launch/             # Launch files for Robot, Mapping, and Navigation
-├── urdf/               # Robot description (Xacro/URDF)
+├── config/             # EKF, Nav2, SLAM Toolbox, BNO055, and GZ bridge configs
+├── launch/             # real_robot.launch.py, mapping.launch.py, navigation.launch.py, robot.launch.py, rsp.launch.py
+├── maps/               # Saved maps (.yaml and .pgm/.png)
+├── rviz/               # RViz2 configurations (mapping.rviz, nav2.rviz, bot.rviz)
+├── scripts/            # serial_motor_bridge.py (ros_arduino_bridge ROS 2 node)
+├── urdf/               # Robot description (robot.urdf, robot.gazebo, inertial_macros.xacro)
 ├── worlds/             # Gazebo world files
-├── maps/               # Saved maps (.yaml and .png)
-├── rviz/               # RViz configuration files
+├── CMakeLists.txt
 └── package.xml
 ```
 
