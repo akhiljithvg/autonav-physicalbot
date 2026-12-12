@@ -25,9 +25,9 @@ class SerialMotorBridge(Node):
 
         self.declare_parameter('serial_port', '/dev/ttyUSB1')
         self.declare_parameter('baud_rate', 57600)
-        self.declare_parameter('wheel_separation', 0.30)
-        self.declare_parameter('wheel_radius', 0.05)
-        self.declare_parameter('ticks_per_rev', 1440.0)
+        self.declare_parameter('wheel_separation', 0.18)
+        self.declare_parameter('wheel_radius', 0.0335)
+        self.declare_parameter('ticks_per_rev', 1577.0)
         self.declare_parameter('pid_rate', 30.0)
         self.declare_parameter('odom_frame', 'odom')
         self.declare_parameter('base_frame', 'base_link')

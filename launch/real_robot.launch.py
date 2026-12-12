@@ -45,12 +45,13 @@ def generate_launch_description():
         package='rplidar_ros',
         executable='rplidar_composition',
         name='rplidar_node',
+        respawn=True,
+        respawn_delay=2.0,
         parameters=[{
             'serial_port': lidar_port,
             'serial_baudrate': ParameterValue(lidar_baudrate, value_type=int),
             'frame_id': 'laser_frame',
             'angle_compensate': True,
-            'scan_mode': 'Standard',
         }],
         output='screen',
     )
