@@ -121,8 +121,8 @@ ros2 launch diff_drive_robot real_robot.launch.py
 ```
 This launches:
 * `robot_state_publisher` (`use_sim_time:=false`)
-* `rplidar_composition` (`/dev/ttyUSB0`, `115200` baud, `scan_mode: Standard`, `frame_id: laser_frame`)
-* `serial_motor_bridge.py` (`/dev/ttyUSB1`, `57600` baud `ros_arduino_bridge` protocol: `m <l> <r>\r`, `e\r`, `r\r`)
+* `rplidar_composition` (`/dev/ttyUSB0`, `115200` baud, `Sensitivity` scan mode, `frame_id: laser_frame`)
+* `serial_motor_bridge.py` (`/dev/ttyUSB1`, `57600` baud `ros_arduino_bridge` protocol: `m <l> <r>\r`, `e\r`, `r\r`; calibrated `wheel_separation: 0.18` m, `wheel_radius: 0.0335` m, `ticks_per_rev: 1577.0`)
 * `ekf_filter_node` (`robot_localization` publishing `odom -> base_link`)
 
 Optional launch arguments for `real_robot.launch.py`:
@@ -148,9 +148,9 @@ Keep `real_robot.launch.py` running on the Pi.
    ```
 3. **Terminal 3 — Save the map when finished:**
    ```bash
-   ros2 run nav2_map_server map_saver_cli -f ~/ak_ws/src/autonav-physicalbot/maps/my_real_map
+   ros2 run nav2_map_server map_saver_cli -f ~/ak_ws/src/Autonomous-Navigation-Robot/maps/office_map
    ```
-   This saves `my_real_map.pgm` and `my_real_map.yaml`.
+   This saves `office_map.pgm` and `office_map.yaml`.
 4. Press `Ctrl+C` in Terminal 1 (`mapping.launch.py`) and Terminal 2 (`teleop_twist_keyboard`).
 
 ---
@@ -162,7 +162,7 @@ Keep `real_robot.launch.py` running on the Pi.
 source ~/ak_ws/install/setup.bash
 ros2 launch diff_drive_robot navigation.launch.py \
   use_sim_time:=false \
-  map:=$HOME/ak_ws/src/autonav-physicalbot/maps/my_real_map.yaml
+  map:=$HOME/ak_ws/src/Autonomous-Navigation-Robot/maps/office_map.yaml
 ```
 
 In **RViz2**:
